@@ -1,0 +1,44 @@
+HOME AND GEOFENCE
+
+Required SITL HOME at GIK Institute, Topi
+Latitude   34.068635
+Longitude  72.641571
+
+Waypoints flown at 35 m relative to HOME
+Name  Latitude    Longitude
+A     34.0687783  72.6410007
+B     34.0687827  72.6422238
+C     34.0678317  72.6424491
+D     34.0676540  72.6411027
+
+Mission Planner inclusion polygon
+Vertex  Latitude   Longitude
+NW      34.069100  72.640650
+NE      34.069100  72.642800
+SE      34.067350  72.642800
+SW      34.067350  72.640650
+
+The planned rectangle is approximately 198 m east to west and 195 m north
+to south. Its nearest edge is about 32.3 m from the planned horizontal
+route, including straight connections from the route to HOME. The farthest
+point on the route is about 120.6 m from HOME. The mission validates the
+fence downloaded from SITL before arming and saves it to fence_downloaded.txt.
+
+Fence settings
+FENCE_ENABLE = 1     Enabled
+FENCE_TYPE = 7       Maximum altitude, HOME-centered circle and polygon
+FENCE_ALT_MAX = 60   Metres
+FENCE_RADIUS = 200   Metres
+FENCE_MARGIN = 2     Metres
+FENCE_ACTION = 1     RTL or Land
+
+RTL settings
+RTL_ALT_TYPE = 0     Altitudes relative to HOME
+RTL_ALT = 3500       35 m (legacy parameter in centimetres)
+RTL_ALT_FINAL = 0    Land at the end of RTL (legacy parameter in centimetres)
+RALLY_TOTAL = 0      RTL destination is HOME
+
+On Copter versions with metre-based names, use RTL_ALT_M = 35 and
+RTL_ALT_FINAL_M = 0 in place of RTL_ALT and RTL_ALT_FINAL. The mission also
+checks that the configured minimum RTL climb keeps the expected return
+altitude below the fence ceiling.

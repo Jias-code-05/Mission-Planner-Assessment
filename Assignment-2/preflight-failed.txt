@@ -1,0 +1,12 @@
+Connected to ArduCopter SITL (system 1, tcp:127.0.0.1:5762)
+WP A: 34.0687783, 72.6410007
+WP B: 34.0687827, 72.6422238
+WP C: 34.0678317, 72.6424491
+WP D: 34.0676540, 72.6411027
+===== PREFLIGHT CHECKS =====
+[FAIL] Laps = 0 (integer 1-20)
+[PASS] Acceptance radius = 3.0 m (0.5-20.0 m)
+[PASS] Waypoints within 400 m of HOME
+[PASS] Waypoints distinct: closest pair ('B', 'C') = 107.9 m (need >= 6.0 m)
+===== PREFLIGHT FAILED =====
+Preflight FAILED - arming blocked

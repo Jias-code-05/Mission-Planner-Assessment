@@ -1,0 +1,7 @@
+# Mission waypoints on GIKI Ground (edit freely; exactly 4 rows: name,lat,lon)
+# Altitude is fixed at 35 m relative to HOME in mission.py
+name,lat,lon
+A,34.0687783,72.6410007
+B,34.0687827,72.6422238
+C,34.0678317,72.6424491
+D,34.0676540,72.6411027
