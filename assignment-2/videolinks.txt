@@ -1,0 +1,7 @@
+video 1: WAYPOINT_RADIUS=3
+LAP_COUNT=1
+https://drive.google.com/file/d/1YBXSDttL7pvPr08nVm5MbR3mQeBsHg8N/view?usp=sharing
+
+Video 2: WAYPOINT_RADIUS=6
+LAP_COUNT=2
+https://drive.google.com/file/d/1t00FNYTsHqHUORRReiWsUgJkz5U1s2nu/view?usp=sharing
