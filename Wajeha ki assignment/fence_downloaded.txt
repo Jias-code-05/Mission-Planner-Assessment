@@ -1,0 +1,6 @@
+# Fence downloaded from vehicle by mission.py
+# Inclusion polygon 1
+34.0689160,72.6408720
+34.0690049,72.6422775
+34.0678762,72.6426101
+34.0675918,72.6409793
