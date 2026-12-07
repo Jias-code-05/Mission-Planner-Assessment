@@ -1,54 +1,14 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-quad_mission.py  -  Autonomous quadcopter mission for ArduPilot SITL
-                    (Mission Planner + ArduCopter), written with pymavlink.
 
-What the script does
-  1. Connects to the simulated vehicle and runs PREFLIGHT CHECKS
-       connection, inputs (waypoint file / laps / radius), GPS, HOME,
-       geofence (enabled + geometry + altitude), RTL settings, pre-arm status
-  2. Arms ONLY if every check passes (it never forces/bypasses arming)
-  3. Takes off to 35 m (relative to HOME)
-  4. Flies A -> B -> C -> D for the configured number of laps (GUIDED mode)
-  5. Switches to RTL, then verifies landing + disarm at HOME
+CONNECTION_STRING = "tcp:127.0.0.1:5763"   
 
-Every message is printed in the terminal AND sent to Mission Planner
-(MAVLink STATUSTEXT -> Messages tab).
+WAYPOINT_FILE     = "waypoints.txt"        
+NUM_LAPS          = 1                   
+ACCEPT_RADIUS_M   = 5.0                  
+MISSION_ALT_M     = 35.0           
+GROUND_SPEED_MS   = 8.0                    
 
-Examples
-  python quad_mission.py --check-only                  (checks only, no flight)
-  python quad_mission.py --laps 1 --radius 5           (run 1)
-  python quad_mission.py --laps 2 --radius 10          (run 2)
-  python quad_mission.py --waypoints bad_waypoints.txt (must be BLOCKED)
-"""
-import os
-os.environ.setdefault("MAVLINK20", "1")   # fence download needs MAVLink 2
-
-import sys
-import time
-import math
-import argparse
-import textwrap
-from datetime import datetime
-from pymavlink import mavutil
-
-mavlink = mavutil.mavlink
-
-# =====================================================================
-#                      USER CONFIGURATION (edit here)
-# =====================================================================
-CONNECTION_STRING = "tcp:127.0.0.1:5763"   # see guide: alternatives below
-#   "tcp:127.0.0.1:5762"        another SITL TCP port
-#   "udpin:0.0.0.0:14550"       Mission Planner MAVLink mirror (UDP)
-WAYPOINT_FILE     = "waypoints.txt"        # editable input file
-NUM_LAPS          = 1                    # positive integer
-ACCEPT_RADIUS_M   = 5.0                    # waypoint acceptance radius (metres)
-MISSION_ALT_M     = 35.0                   # altitude relative to HOME
-GROUND_SPEED_MS   = 8.0                    # cruise speed between waypoints
-
-HOME_LAT = 34.068635                       # COMPULSORY - do not change
-HOME_LON = 72.641571                       # COMPULSORY - do not change
+HOME_LAT = 34.068635                     
+HOME_LON = 72.641571                       
 
 # ---- tolerances / limits ------------------------------------------------
 HOME_TOLERANCE_M       = 5.0     # SITL home must be this close to the required HOME
@@ -67,10 +27,8 @@ WP_TIMEOUT_S           = 180
 RTL_TIMEOUT_S          = 300
 PREARM_WAIT_S          = 45
 LANDING_TOLERANCE_M    = 5.0     # landed within this distance of HOME
-# Source (sysid, compid) used ONLY for STATUSTEXT so Mission Planner shows the
-# text in its Messages tab. If messages do not appear, try --status-src 1,191
+
 STATUS_SRC = (1, 1)
-# =====================================================================
 
 EARTH_R = 6371000.0
 PREARM_HEALTH_BIT = 0x10000000   # MAV_SYS_STATUS_PREARM_CHECK
@@ -81,7 +39,7 @@ class MissionAbort(Exception):
     pass
 
 
-# ------------------------------ geometry --------------------------------
+
 def ll_to_xy(lat, lon):
     """Lat/lon -> local metres (x east, y north) relative to HOME."""
     x = math.radians(lon - HOME_LON) * EARTH_R * math.cos(math.radians(HOME_LAT))
@@ -170,7 +128,6 @@ def leg_min_margin(fence, a, b, step=2.0):
     return worst
 
 
-# ------------------------------ file loader -----------------------------
 def load_waypoints(path):
     """Return (waypoints, errors). waypoint = dict(name, lat, lon, xy)."""
     wps, errors = [], []
@@ -201,7 +158,6 @@ def load_waypoints(path):
     return wps, errors
 
 
-# ------------------------------ main class ------------------------------
 class Mission:
     def __init__(self, args):
         self.args = args
@@ -212,8 +168,8 @@ class Mission:
         self.mode = "UNKNOWN"
         self.acks = {}
         self.params = {}
-        self.prearm_msgs = []          # (time, text)
-        self.results = []              # (name, ok, detail)
+        self.prearm_msgs = []         
+        self.results = []            
         self.waypoints = []
         self.laps = None
         self.radius = None
@@ -221,7 +177,7 @@ class Mission:
         self.alt_fence_max = None
         self.last_pos_time = 0
 
-    # ---------------- logging (terminal + Mission Planner) ----------------
+
     def send_statustext(self, sev, text):
         if self.m is None:
             return
@@ -247,7 +203,7 @@ class Mission:
                  SEV_INFO if ok else SEV_ERR)
         return ok
 
-    # ---------------- low-level MAVLink helpers ----------------
+   
     def _handle(self, msg):
         t = msg.get_type()
         if t == "BAD_DATA":
@@ -399,7 +355,6 @@ class Mission:
             self.check("Waypoint file", True, f"{len(wps)} waypoints: " +
                        ", ".join(w["name"] for w in wps))
 
-    # ---------------- 3. GPS ----------------
     def check_gps(self):
         end = time.time() + PREARM_WAIT_S
         ok, detail = False, "no GPS data"
@@ -414,7 +369,6 @@ class Mission:
                     break
         self.check("GPS / position", ok, detail)
 
-    # ---------------- 4. HOME ----------------
     def check_home(self):
         if self.args.set_home:
             p = self.position()
@@ -439,7 +393,7 @@ class Mission:
                    f"SITL HOME {lat:.6f},{lon:.6f} - {err:.1f} m from required"
                    + ("" if err <= HOME_TOLERANCE_M else " (restart SITL at correct HOME or use --set-home)"))
 
-    # ---------------- 5. geofence ----------------
+   
     def download_fence(self):
         F = mavlink.MAV_MISSION_TYPE_FENCE
         self.m.mav.mission_request_list_send(self.sysid, self.compid, F)
@@ -514,7 +468,7 @@ class Mission:
         self.check("Fence encloses HOME, waypoints, legs & RTL route", not problems,
                    f"all >= {FENCE_CLEARANCE_M:.0f} m inside" if not problems else "; ".join(problems))
 
-    # ---------------- 6. RTL settings ----------------
+  
     def get_param_any(self, names):
         """Try several parameter names (newer ArduPilot renamed some to *_M, in metres).
         Returns (value_in_cm_equivalent, name_used) or (None, None)."""
@@ -540,7 +494,7 @@ class Mission:
                    f"{n1}={rtl_alt / 100:.0f} m, {n2}={rtl_final / 100:.0f} m (land at HOME)"
                    if not problems else "; ".join(problems))
 
-    # ---------------- 7. pre-arm ----------------
+  
     def check_prearm(self):
         self.check("Vehicle disarmed at start", not self.armed, "armed" if self.armed else "disarmed")
         start = time.time()
@@ -577,7 +531,7 @@ class Mission:
         self.log("ALL PREFLIGHT CHECKS PASSED", SEV_INFO)
         return True
 
-    # ---------------- flight ----------------
+    
     def guard(self, expected_mode):
         if not self.armed:
             raise MissionAbort("vehicle disarmed unexpectedly")
