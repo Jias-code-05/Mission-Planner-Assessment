@@ -1,25 +1,5 @@
-#!/usr/bin/env python3
-"""
-Automation Assignment 02 - Autonomous Quadcopter Mission (ArduCopter SITL)
-
-Mission:
-    preflight checks -> arm -> take off to 35 m (relative to HOME)
-    -> fly A, B, C, D for N laps (GUIDED mode, acceptance radius R)
-    -> RTL -> verify landing + disarm at HOME
-
-Every mission message is printed in the terminal AND sent as a MAVLink
-STATUSTEXT so it also appears in Mission Planner's Messages tab.
-
-Usage (Mission Planner SITL already running):
-    python mission.py
-    python mission.py --laps 3 --radius 4
-    python mission.py --connect tcp:127.0.0.1:5762 --waypoints waypoints.csv
-
-Requires:  pip install pymavlink
-"""
-
 import os
-os.environ.setdefault("MAVLINK20", "1")      # MAVLink 2 (needed for fence download)
+os.environ.setdefault("MAVLINK20", "1")      
 
 import argparse
 import csv
@@ -29,62 +9,60 @@ import time
 
 from pymavlink import mavutil
 
-# ======================================================================
-# CONFIGURATION  (edit here, or override with command-line arguments)
-# ======================================================================
-CONNECTION      = "udp:127.0.0.1:14551"  # first choice (Mission Planner MAVLink mirror)
-# Tried in order if the first one has no heartbeat
+
+# CONFIGURATION 
+
+CONNECTION      = "udp:127.0.0.1:14551"  
+
 CANDIDATE_CONNECTIONS = [
-    "udp:127.0.0.1:14551",   # Mission Planner MAVLink mirror / mentor's setup
-    "tcp:127.0.0.1:5762",    # Mission Planner SITL spare port
+    "udp:127.0.0.1:14551",   
+    "tcp:127.0.0.1:5762",    
     "tcp:127.0.0.1:5763",
     "udp:127.0.0.1:14550",
-    "tcp:127.0.0.1:5760",    # Mission Planner's own link (may refuse a second client)
+    "tcp:127.0.0.1:5760",   
 ]
-WAYPOINT_FILE   = "waypoints.csv"        # editable input waypoint file
-NUM_LAPS        = 2                      # positive integer
-ACCEPT_RADIUS_M = 3.0                    # waypoint acceptance radius (m)
+WAYPOINT_FILE   = "waypoints.csv"       
+NUM_LAPS        = 2                      
+ACCEPT_RADIUS_M = 3.0                    
 
-# Compulsory HOME (GIK Institute, Topi) - must not be modified
+# HOME
 HOME_LAT = 34.068635
 HOME_LON = 72.641571
 
-TAKEOFF_ALT_M = 35.0          # all mission altitudes relative to HOME
+TAKEOFF_ALT_M = 35.0          
 
 # Safety limits
-HOME_TOLERANCE_M     = 5.0    # SITL home must be this close to HOME_LAT/LON
-MAX_WP_DIST_M        = 400.0  # reject waypoints farther than this from HOME
-MIN_WP_SEPARATION_M  = 5.0    # waypoints must be distinct
+HOME_TOLERANCE_M     = 5.0    
+MAX_WP_DIST_M        = 400.0  
+MIN_WP_SEPARATION_M  = 5.0    
 RADIUS_MIN_M         = 0.5
 RADIUS_MAX_M         = 20.0
 MAX_LAPS             = 20
-FENCE_CLEARANCE_M    = 10.0   # minimum gap between flight path and fence
-FENCE_ALT_MARGIN_M   = 10.0   # FENCE_ALT_MAX must exceed mission alt by this
-MIN_BATTERY_PCT      = 50     # required to arm
-RTL_BATTERY_PCT      = 25     # trigger RTL in flight below this
-ALT_TOLERANCE_M      = 2.0    # altitude window for waypoint completion
+FENCE_CLEARANCE_M    = 10.0   
+FENCE_ALT_MARGIN_M   = 10.0   
+MIN_BATTERY_PCT      = 50    
+RTL_BATTERY_PCT      = 25    
+ALT_TOLERANCE_M      = 2.0    
 MIN_GPS_SATS         = 6
-LAND_TOLERANCE_M     = 5.0    # landing must be within this of HOME
+LAND_TOLERANCE_M     = 5.0    
 HEARTBEAT_TIMEOUT_S  = 5.0
-PREARM_WAIT_S        = 90     # time allowed for EKF/GPS/pre-arm to settle
+PREARM_WAIT_S        = 90     
 
-# Script identity on the MAVLink network (same system as the vehicle,
-# onboard-computer component) so Mission Planner shows its STATUSTEXT
+
 SRC_SYSTEM    = 1
 SRC_COMPONENT = mavutil.mavlink.MAV_COMP_ID_ONBOARD_COMPUTER   # 191
 
-# ArduCopter flight modes
+
 MODES = {0: "STABILIZE", 3: "AUTO", 4: "GUIDED", 5: "LOITER", 6: "RTL", 9: "LAND"}
 GUIDED, RTL = 4, 6
 
 EARTH_R = 6378137.0
 
 
-# ======================================================================
+
 # Geometry helpers
-# ======================================================================
+
 def dist_m(lat1, lon1, lat2, lon2):
-    """Great-circle (haversine) distance in metres."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
     a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
@@ -92,7 +70,6 @@ def dist_m(lat1, lon1, lat2, lon2):
 
 
 def to_xy(lat, lon):
-    """Local east/north metres relative to HOME."""
     x = math.radians(lon - HOME_LON) * EARTH_R * math.cos(math.radians(HOME_LAT))
     y = math.radians(lat - HOME_LAT) * EARTH_R
     return x, y
@@ -132,17 +109,13 @@ def sample_segment(a, b, step=2.0):
     return [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
 
 
-# ======================================================================
-# Input loading / validation (runs before connecting)
-# ======================================================================
 def load_waypoints(path):
-    """Read 4 waypoints from CSV (name,lat,lon) or a Mission Planner QGC WPL .waypoints file."""
     if not os.path.isfile(path):
         raise ValueError(f"waypoint file not found: {path}")
     wps = []
     with open(path) as f:
         first = f.readline()
-    if first.startswith("QGC WPL"):                      # Mission Planner .waypoints file
+    if first.startswith("QGC WPL"):                      
         with open(path) as f:
             lines = f.read().splitlines()[1:]
         for line in lines:
@@ -174,7 +147,6 @@ def load_waypoints(path):
 
 
 def validate_inputs(wps, laps, radius):
-    """Return list of (ok, message) checks for waypoints, laps and radius."""
     results = []
     ok = isinstance(laps, int) and not isinstance(laps, bool) and 1 <= laps <= MAX_LAPS
     results.append((ok, f"Laps = {laps} (integer 1-{MAX_LAPS})"))
@@ -195,9 +167,8 @@ def validate_inputs(wps, laps, radius):
     return results
 
 
-# ======================================================================
+
 # Vehicle link
-# ======================================================================
 class Vehicle:
     def __init__(self, conn):
         self.m = mavutil.mavlink_connection(conn, source_system=SRC_SYSTEM,
@@ -222,7 +193,6 @@ class Vehicle:
         self.mission_items = {}
         self.param_count = None
 
-    # ---------- message handling ----------
     def _from_vehicle(self, msg):
         return msg.get_srcSystem() == self.ts and msg.get_srcComponent() == self.tc
 
@@ -267,7 +237,6 @@ class Vehicle:
                 print(f"   [vehicle] {text}")
 
     def pump(self, seconds=0.1):
-        """Read and process all incoming messages for `seconds`."""
         end = time.time() + seconds
         while True:
             msg = self.m.recv_match(blocking=True, timeout=max(0.01, end - time.time()))
@@ -280,9 +249,7 @@ class Vehicle:
             if time.time() >= end:
                 break
 
-    # ---------- connection ----------
     def wait_vehicle(self, timeout=30):
-        """Wait for a heartbeat from the ArduCopter autopilot (ignore GCS heartbeats)."""
         end = time.time() + timeout
         while time.time() < end:
             msg = self.m.recv_match(type="HEARTBEAT", blocking=True, timeout=1)
@@ -307,7 +274,6 @@ class Vehicle:
             self.command(mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, mid, int(1e6 / hz), wait=False)
             self.pump(0.05)
 
-    # ---------- commands ----------
     def command(self, cmd, p1=0, p2=0, p3=0, p4=0, p5=0, p6=0, p7=0, wait=True, timeout=3):
         self.acks.pop(cmd, None)
         self.m.mav.command_long_send(self.ts, self.tc, cmd, 0, p1, p2, p3, p4, p5, p6, p7)
@@ -332,7 +298,6 @@ class Vehicle:
         return None
 
     def fetch_all_params(self, timeout=40):
-        """Download the full parameter list (used when a parameter name is not found)."""
         if getattr(self, "_all_fetched", False):
             return
         log("Fetching full parameter list ...")
@@ -353,7 +318,6 @@ class Vehicle:
         log(f"Received {len(self.params)} parameters")
 
     def get_param_any(self, options):
-        """options: list of (name, scale_to_metres). Returns (value_in_m, name) or (None, None)."""
         for name, scale in options:
             v = self.get_param(name, retries=2)
             if v is not None:
@@ -374,7 +338,6 @@ class Vehicle:
         return None
 
     def download_fence(self, timeout=10):
-        """Download fence items (mission_type = FENCE) from the vehicle."""
         self.mission_count, self.mission_items = None, {}
         for _ in range(3):
             self.m.mav.mission_request_list_send(self.ts, self.tc, mission_type=1)
@@ -416,7 +379,6 @@ class Vehicle:
             int(lat * 1e7), int(lon * 1e7), alt,
             0, 0, 0, 0, 0, 0, 0, 0)
 
-    # ---------- state ----------
     def armed(self):
         return bool(self.hb and self.hb.base_mode & mavutil.mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
 
@@ -443,9 +405,6 @@ class Vehicle:
                 bool(self.sys.onboard_control_sensors_health & bit))
 
 
-# ======================================================================
-# Logging: terminal + Mission Planner Messages tab
-# ======================================================================
 V = None  # global Vehicle, set in main()
 
 
@@ -454,7 +413,7 @@ def log(text, severity=mavutil.mavlink.MAV_SEVERITY_INFO):
     if V is None or V.ts is None:
         return
     msg = "MSN: " + text
-    for i in range(0, len(msg), 50):           # STATUSTEXT max 50 chars per chunk
+    for i in range(0, len(msg), 50):          
         try:
             V.m.mav.statustext_send(severity, msg[i:i + 50].encode("ascii", "replace"))
         except Exception:
@@ -467,9 +426,7 @@ def check(ok, text):
     return ok
 
 
-# ======================================================================
-# Preflight
-# ======================================================================
+# Preflight Checks
 def fence_checks(wps, radius):
     """Validate that the geofence is enabled and encloses HOME, legs and RTL routes."""
     ok_all = True
@@ -483,8 +440,6 @@ def fence_checks(wps, radius):
             log(f"Could not read {n}: {e}", mavutil.mavlink.MAV_SEVERITY_WARNING)
             p[n] = None
 
-    # RTL parameters: older firmware uses centimetres (RTL_ALT, RTL_ALT_FINAL),
-    # newer firmware may use metres (RTL_ALT_M, RTL_ALT_FINAL_M)
     rtl_alt_m, rtl_alt_name = V.get_param_any([("RTL_ALT", 0.01), ("RTL_ALT_M", 1.0)])
     rtl_fin_m, rtl_fin_name = V.get_param_any([("RTL_ALT_FINAL", 0.01), ("RTL_ALT_FINAL_M", 1.0)])
 
@@ -511,7 +466,6 @@ def fence_checks(wps, radius):
     if p.get("FENCE_ACTION") is not None:
         ok_all &= check(int(p["FENCE_ACTION"]) != 0, f"Fence breach action set (FENCE_ACTION={int(p['FENCE_ACTION'])})")
 
-    # Altitude fence must accommodate the mission and RTL
     if ftype & 1:
         amax = p.get("FENCE_ALT_MAX")
         if amax is None:
@@ -523,7 +477,6 @@ def fence_checks(wps, radius):
                             f"RTL altitude {max(rtl_alt_m, TAKEOFF_ALT_M):.0f} m stays below fence ceiling")
     ok_all &= check(abs(rtl_fin_m) < 0.01, f"RTL lands at HOME ({rtl_fin_name} = {rtl_fin_m:g} m)")
 
-    # Horizontal fence: download polygon/circle items uploaded from Mission Planner
     items = V.download_fence()
     if items is None:
         return check(False, "Could not download fence from vehicle") and False
@@ -531,13 +484,13 @@ def fence_checks(wps, radius):
     i = 0
     while i < len(items):
         it = items[i]
-        if it.command in (5001, 5002):                    # polygon vertex (inclusion / exclusion)
+        if it.command in (5001, 5002):                    
             n = int(it.param1)
             verts = [(items[k].x / 1e7, items[k].y / 1e7) for k in range(i, min(i + n, len(items)))]
             (incl_polys if it.command == 5001 else excl_polys).append(verts)
             i += max(n, 1)
             continue
-        if it.command in (5003, 5004):                    # circle (inclusion / exclusion)
+        if it.command in (5003, 5004):                    
             (incl_circles if it.command == 5003 else excl_circles).append((it.x / 1e7, it.y / 1e7, it.param1))
         i += 1
 
@@ -556,7 +509,6 @@ def fence_checks(wps, radius):
     if ftype & 4:
         ok_all &= check(bool(incl_polys), "FENCE_TYPE includes polygon and a polygon is uploaded")
 
-    # Points the vehicle may occupy: HOME, laps (A-B-C-D-A), takeoff leg, RTL from anywhere
     home = to_xy(HOME_LAT, HOME_LON)
     pts = [to_xy(la, lo) for _, la, lo in wps]
     path = sample_segment(home, pts[0])
@@ -595,20 +547,18 @@ def preflight(wps, laps, radius):
     log("===== PREFLIGHT CHECKS =====")
     ok_all = True
 
-    # 1. Inputs
+    
     for ok, text in validate_inputs(wps, laps, radius):
         ok_all &= check(ok, text)
 
-    # 2. Connection + vehicle type
     ok_all &= check(V.link_ok(), f"Active MAVLink connection (sys {V.ts}, comp {V.tc})")
     ok_all &= check(V.hb.type == mavutil.mavlink.MAV_TYPE_QUADROTOR, f"Vehicle is a quadcopter (MAV_TYPE={V.hb.type})")
     ok_all &= check(not V.armed(), "Vehicle is disarmed")
 
-    # 3. Wait for GPS, EKF and pre-arm checks to settle
     log(f"Waiting up to {PREARM_WAIT_S} s for GPS/EKF/pre-arm ...")
     end = time.time() + PREARM_WAIT_S
     PREARM_BIT = mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK
-    EKF_NEED = 1 | 2 | 16 | 32      # attitude, horiz vel, horiz abs pos, vert abs pos
+    EKF_NEED = 1 | 2 | 16 | 32      
     while time.time() < end:
         V.pump(0.5)
         gps_ok = V.gps is not None and V.gps.fix_type >= 3 and V.gps.satellites_visible >= MIN_GPS_SATS
@@ -633,7 +583,6 @@ def preflight(wps, laps, radius):
         for t in V.prearm_msgs[-5:]:
             log(f"   reason: {t}", mavutil.mavlink.MAV_SEVERITY_ERROR)
 
-    # 4. HOME position
     h = V.request_home()
     if h is None:
         ok_all &= check(False, "HOME position received from vehicle")
@@ -646,28 +595,21 @@ def preflight(wps, laps, radius):
         if lat is not None:
             d2 = dist_m(lat, lon, hlat, hlon)
             ok_all &= check(d2 <= HOME_TOLERANCE_M, f"Vehicle sitting at HOME ({d2:.1f} m away)")
-
-    # 5. Battery
     b = V.battery()
     ok_all &= check(b < 0 or b >= MIN_BATTERY_PCT, f"Battery {b}% (need >= {MIN_BATTERY_PCT}%)")
 
-    # 6. Geofence + RTL configuration
     ok_all &= fence_checks(wps, radius)
 
     log("===== PREFLIGHT %s =====" % ("PASSED" if ok_all else "FAILED"),
         mavutil.mavlink.MAV_SEVERITY_INFO if ok_all else mavutil.mavlink.MAV_SEVERITY_CRITICAL)
     return ok_all
 
-
-# ======================================================================
 # Flight
-# ======================================================================
 class Abort(Exception):
     pass
 
 
 def safety_monitor(expect_mode=GUIDED):
-    """Raise Abort if anything unsafe happens while the script is in control."""
     if not V.link_ok():
         raise Abort("Lost heartbeat from vehicle")
     if not V.armed():
@@ -685,7 +627,7 @@ def arm_and_takeoff():
     if not V.set_mode(GUIDED):
         raise Abort("Could not switch to GUIDED")
     log("Mode GUIDED. Arming ...")
-    res = V.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1, 0, timeout=5)  # p2=0: no force
+    res = V.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1, 0, timeout=5) 
     end = time.time() + 10
     while time.time() < end and not V.armed():
         V.pump(0.2)
@@ -714,7 +656,7 @@ def arm_and_takeoff():
 
 def fly_to(name, lat, lon, radius):
     la0, lo0 = V.latlon()
-    timeout = dist_m(la0, lo0, lat, lon) / 2.0 + 60       # generous: >= 2 m/s average
+    timeout = dist_m(la0, lo0, lat, lon) / 2.0 + 60       
     V.goto(lat, lon, TAKEOFF_ALT_M)
     start = last_send = last_print = time.time()
     while True:
@@ -725,7 +667,7 @@ def fly_to(name, lat, lon, radius):
         alt_err = abs((V.rel_alt() or 0) - TAKEOFF_ALT_M)
         if d <= radius and alt_err <= ALT_TOLERANCE_M:
             return d
-        if time.time() - last_send > 2:                    # refresh target
+        if time.time() - last_send > 2:                   
             V.goto(lat, lon, TAKEOFF_ALT_M)
             last_send = time.time()
         if time.time() - last_print > 3:
@@ -759,9 +701,7 @@ def rtl_and_land():
     return ok1 and ok2
 
 
-# ======================================================================
 # Main
-# ======================================================================
 def main():
     global V
     ap = argparse.ArgumentParser(description="Autonomous quadcopter mission (ArduCopter SITL)")
@@ -772,7 +712,6 @@ def main():
     ap.add_argument("--radius", type=float, default=ACCEPT_RADIUS_M)
     args = ap.parse_args()
 
-    # Load the waypoint file before connecting (no flight without valid input)
     try:
         wps = load_waypoints(args.waypoints)
     except ValueError as e:
@@ -789,7 +728,7 @@ def main():
         print(f"Trying {c} ...")
         try:
             cand = Vehicle(c)
-        except Exception as e:            # port closed, or already in use by another program
+        except Exception as e:          
             print(f"   not available ({type(e).__name__}: {e})")
             continue
         if cand.wait_vehicle(timeout=4):
