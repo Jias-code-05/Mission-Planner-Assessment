@@ -6,12 +6,10 @@ import time
 
 from pymavlink import mavutil
 
-# -------------- SETTINGS -------------                                                                            edit
 CONNECTION = "tcp:127.0.0.1:5762"
 WAYPOINT_FILE = "waypoints.csv"
 HOME_LAT, HOME_LON = 34.068635, 72.641571
 ALTITUDE = 35   # m rel to HOME
-
 
 # ---------- HELPER FUNCTIONS ----------
 def say(text):
@@ -64,8 +62,8 @@ def load_waypoints(path):
 
 # -------------- READ & VALIDATE INPUTS ------------
 parser = argparse.ArgumentParser()
-parser.add_argument("--laps")                                                                          #, default="2")              
-parser.add_argument("--radius")                                                                          #, default="3")
+parser.add_argument("--laps")
+parser.add_argument("--radius")
 args = parser.parse_args()
 
 problems = []
