@@ -1,0 +1,12 @@
+HOME 
+  Latitude : 34.068635
+  Longitude: 72.641571
+
+Geofence 
+  V1: 34.0687938, 72.6410007
+  V2: 34.0676895, 72.6411778
+  V3: 34.0679295, 72.6424277
+  V4: 34.0688116, 72.6422212
+
+Fence altitude max: 45 m 
+RTL_ALT: 35 m, RTL_ALT_FINAL: 0 
